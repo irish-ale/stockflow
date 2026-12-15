@@ -75,7 +75,7 @@ CREATE TABLE counterparties (
     CHECK (is_supplier OR is_customer),
     CHECK (inn ~ '^([0-9]{10}|[0-9]{12})$'), /* инн либо из 10, либо из 12 цифр */
     CHECK (kpp IS NULL OR kpp ~ '^[0-9]{9}$') /* кпп должен 9 цифр быть если вообще есть */
-)
+);
 
 CREATE TABLE documents (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -157,7 +157,7 @@ CREATE TABLE stock_movements (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id INT NOT NULL REFERENCES documents(id),
     warehouse_id INT NOT NULL REFERENCES warehouses(id),
-    product_id INT NULL REFERENCES products(id),
+    product_id INT NOT NULL REFERENCES products(id),
     quantity NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества товара */
     reserved_change NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества зарезервированного товара */
     unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0, /* себес на момент движения */
@@ -171,7 +171,7 @@ CREATE TABLE stock_movements (
 CREATE TABLE audit_log (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id INT NOT NULL REFERENCES users(id),
-    action VARCHAR(30), NOT NULL,
+    action VARCHAR(30) NOT NULL,
     entity_type VARCHAR(50) NOT NULL, /* тип сущности над которой действие */
     entity_id INT NOT NULL, /* сама сущность над которой действие */
     description TEXT,
