@@ -1,3 +1,5 @@
+SET client_encoding = 'UTF8';
+
 INSERT INTO roles (code, name) VALUES
     ('admin', 'Администратор'),
     ('director', 'Руководитель'),

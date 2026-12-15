@@ -1,3 +1,6 @@
+SET client_encoding = 'UTF8';
+BEGIN;
+
 /* Роли юзеров */
 CREATE TABLE roles (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -210,3 +213,5 @@ CREATE INDEX idx_stock_movements_date ON stock_movements(movement_date);
 CREATE INDEX idx_audit_log_user_id ON audit_log(user_id);
 
 CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
+
+COMMIT;
