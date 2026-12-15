@@ -153,3 +153,13 @@ CREATE TABLE stock_movements (
     CHECK (quantity <> 0 OR reserved_change <> 0),
     CHECK (unit_cost >= 0)
 );
+
+CREATE TABLE audit_log (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id),
+    action VARCHAR(30), NOT NULL,
+    entity_type VARCHAR(50) NOT NULL,
+    entity_id INT NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
