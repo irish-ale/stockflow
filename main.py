@@ -1,10 +1,10 @@
 import psycopg
-from app import database
+from app.config import load_config
 from app.database.connection import get_connection
 
 def main() -> None:
     try:
-        with get_connection() as conn:
+        with get_connection(load_config()["database"]) as conn:
             with conn.cursor() as cursor:
                 cursor.execute("SELECT current_database(), current_user")
                 result = cursor.fetchone()
