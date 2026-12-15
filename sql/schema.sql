@@ -164,6 +164,8 @@ CREATE TABLE stock_movements (
     product_id INT NOT NULL REFERENCES products(id),
     quantity NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества товара */
     reserved_change NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества зарезервированного товара */
+    previous_cost NUMERIC(14, 4),
+    reversed_id INT UNIQUE REFERENCES stock_movements(id),
     unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0, /* себес на момент движения */
     movement_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
