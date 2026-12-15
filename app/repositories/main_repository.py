@@ -25,3 +25,20 @@ class MainRepository:
         with self.conn.cursor() as cursor:
             cursor.execute("SELECT id, name FROM public.categories ORDER BY name")
             return cursor.fetchall()
+
+    def get_stock(self, warehouse_id: int | None) -> list:
+        with self.conn.cursor() as cursor:
+            cursor.execute("""SELECT p.article, p.name, u.short_name, COALESCE(s.quantity, 0.000),
+                COALESCE(s.reserved, 0.000), COALESCE(s.quantity - s.reserved, 0.000),
+                p.min_stock, p.wholesale_price, p.category_id
+                FROM public.products p
+                JOIN public.units u ON u.id = p.unit_id
+                LEFT JOIN (
+                    SELECT product_id, SUM(quantity) AS quantity, SUM(reserved) AS reserved
+                    FROM public.stock WHERE warehouse_id = COALESCE(%s, warehouse_id)
+                    GROUP BY product_id
+                ) s ON s.product_id = p.id
+                WHERE NOT p.is_archived OR s.quantity > 0
+                ORDER BY p.article""", (warehouse_id,))
+
+            return cursor.fetchall()
