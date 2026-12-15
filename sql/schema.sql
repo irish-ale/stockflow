@@ -82,13 +82,13 @@ CREATE TABLE documents (
     type VARCHAR(20) NOT NULL,
     number VARCHAR(30) NOT NULL,
     document_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    counterparty_id INTEGER REFERENCES counterparties(id),
-    source_warehouse_id INTEGER REFERENCES warehouses(id), /* склад отправитель */
-    destination_warehouse_id INTEGER REFERENCES warehouses(id), /* склад получатель */
+    counterparty_id INT REFERENCES counterparties(id),
+    source_warehouse_id INT REFERENCES warehouses(id), /* склад отправитель */
+    destination_warehouse_id INT REFERENCES warehouses(id), /* склад получатель */
     status VARCHAR(20) NOT NULL DEFAULT 'draft',
-    author_id INTEGER NOT NULL REFERENCES users(id),
-    approved_by INTEGER REFERENCES users(id),
-    related_document_id INTEGER REFERENCES documents(id), /* документ, на основании которого создано */
+    author_id INT NOT NULL REFERENCES users(id),
+    approved_by INT REFERENCES users(id),
+    related_document_id INT REFERENCES documents(id), /* документ, на основании которого создано */
     supplier_number VARCHAR(50), /* номер документа поставщика */
     supplier_date DATE, /* дата документа поставщика */
     reason TEXT, /* причина списания */
@@ -121,7 +121,7 @@ CREATE TABLE documents (
 CREATE TABLE document_items (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id INT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-    product_id INTEGER NOT NULL REFERENCES products(id),
+    product_id INT NOT NULL REFERENCES products(id),
     quantity NUMERIC(14, 3) NOT NULL,
     price NUMERIC(14, 2) NOT NULL DEFAULT 0,
     vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 0, /* НДС на момент оформления дока */
