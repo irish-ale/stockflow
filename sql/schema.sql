@@ -104,6 +104,7 @@ CREATE TABLE documents (
     CHECK (type IN (
         'receipt', /* приходная накладная */
         'shipment', /* расходная накладная */
+        'purchase_order', /* заказ поставщику */
         'order', /* заказ покупателя */
         'transfer', /* акт перемещения */
         'write_off', /* акт списание */
