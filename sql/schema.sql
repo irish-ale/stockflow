@@ -65,8 +65,8 @@ CREATE TABLE counterparties (
     is_customer BOOLEAN NOT NULL DEFAULT FALSE,
 
     CHECK (is_supplier OR is_customer),
-    CHECK (inn ~ '^([0-9]{10}|[0-9]{12})$'),
-    CHECK (kpp IS NULL OR kpp ~ '^[0-9]{9}$')
+    CHECK (inn ~ "^([0-9]{10}|[0-9]{12})$"),
+    CHECK (kpp IS NULL OR kpp ~ "^[0-9]{9}$")
 )
 
 CREATE TABLE documents (
@@ -77,7 +77,7 @@ CREATE TABLE documents (
     counterparty_id INTEGER REFERENCES counterparties(id),
     source_warehouse_id INTEGER REFERENCES warehouses(id),
     destination_warehouse_id INTEGER REFERENCES warehouses(id),
-    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    status VARCHAR(20) NOT NULL DEFAULT "draft",
     author_id INTEGER NOT NULL REFERENCES users(id),
     approved_by INTEGER REFERENCES users(id),
     related_document_id INTEGER REFERENCES documents(id),
@@ -89,20 +89,53 @@ CREATE TABLE documents (
     posted_at TIMESTAMP,
 
     CHECK (type IN (
-        'receipt',
-        'shipment',
-        'order',
-        'transfer',
-        'write_off',
-        'inventory',
-        'surplus'
+        "receipt",
+        "shipment",
+        "order",
+        "transfer",
+        "write_off",
+        "inventory",
+        "surplus"
     )),
     CHECK (status IN (
-        'draft',
-        'approved',
-        'posted',
-        'cancelled'
+        "draft",
+        "approved",
+        "posted",
+        "cancelled"
     )),
     CHECK (source_warehouse_id <> destination_warehouse_id),
     CHECK (id <> related_document_id)
+);
+
+CREATE TABLE document_items (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id INT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity NUMERIC(14, 3) NOT NULL,
+    price NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    actual_quantity NUMERIC(14, 3),
+    amount NUMERIC(26, 2) GENERATED ALWAYS AS (ROUND(quantity * price, 2)) STORED,
+
+    UNIQUE (document_id, product_id),
+    
+    CHECK (quantity >= 0),
+    CHECK (price >= 0),
+    CHECK (vat_rate BETWEEN 0 AND 100),
+    CHECK (actual_quantity >= 0)
+);
+
+CREATE TABLE stock (
+    warehouse_id INT NOT NULL REFERENCES warehouses(id),
+    product_id INT NOT NULL REFERENCES products(id),
+    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    reserved NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    average_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+
+    PRIMARY KEY (warehouse_id, product_id),
+
+    CHECK (quantity >= 0),
+    CHECK (reserved >= 0),
+    CHECK (reserved <= quantity),
+    CHECK (average_cost >= 0)
 );
