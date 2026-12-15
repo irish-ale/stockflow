@@ -139,3 +139,17 @@ CREATE TABLE stock (
     CHECK (reserved <= quantity),
     CHECK (average_cost >= 0)
 );
+
+CREATE TABLE stock_movements (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id INT NOT NULL REFERENCES documents(id),
+    warehouse_id INT NOT NULL REFERENCES warehouses(id),
+    product_id INT NULL REFERENCES products(id),
+    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    reserved_change NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+    movement_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CHECK (quantity <> 0 OR reserved_change <> 0),
+    CHECK (unit_cost >= 0)
+);
