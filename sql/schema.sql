@@ -1,33 +1,38 @@
+/* Роли юзеров */
 CREATE TABLE roles (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    code VARCHAR(30) NOT NULL UNIQUE,
+    code VARCHAR(30) NOT NULL UNIQUE, /* системное имя роли */
     name VARCHAR(100) NOT NULL UNIQUE
 );
 
+/* Пользователи */
 CREATE TABLE users (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     login VARCHAR(50) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    full_name VARCHAR(150) NOT NULL,
+    full_name VARCHAR(150) NOT NULL, /* ФИО */
     role_id INT NOT NULL REFERENCES roles(id),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+/* Категории товаров */
 CREATE TABLE categories (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     parent_id INT REFERENCES categories(id),
 
-    CHECK (id <> parent_id)
+    CHECK (id <> parent_id) /* очевидно что категория не может наследовать саму себя */
 );
 
+/* Единицы измерения */
 CREATE TABLE units (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    short_name VARCHAR(15) NOT NULL UNIQUE,
+    short_name VARCHAR(15) NOT NULL UNIQUE, /* по типу 'кг' 'мг' */
     full_name VARCHAR(50) NOT NULL UNIQUE
 );
 
+/* Товары */
 CREATE TABLE products (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     article VARCHAR(50) NOT NULL UNIQUE,
@@ -35,87 +40,93 @@ CREATE TABLE products (
     category_id INT NOT NULL REFERENCES categories(id),
     unit_id INT NOT NULL REFERENCES units(id),
     barcode VARCHAR(50) UNIQUE,
-    purchase_price NUMERIC(14, 2) NOT NULL DEFAULT 0,
-    wholesale_price NUMERIC(14, 2) NOT NULL DEFAULT 0,
-    vat_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+    purchase_price NUMERIC(14, 2) NOT NULL DEFAULT 0, /* закупочная цена */
+    wholesale_price NUMERIC(14, 2) NOT NULL DEFAULT 0, /* оптовая цена продажи */
+    vat_rate NUMERIC(5,2) NOT NULL DEFAULT 0, /* НДС */
+    min_stock NUMERIC(14, 3) NOT NULL DEFAULT 0, /* минимально допустимый остаток */
     is_archived BOOLEAN NOT NULL DEFAULT FALSE,
 
-    CHECK (purchase_price >= 0),
-    CHECK (wholesale_price >= 0),
+    CHECK (purchase_price >= 0), /* закупочная цена не будет отрицательной */
+    CHECK (wholesale_price >= 0), /* оптовая цена тож не будет меньше 0 */
     CHECK (vat_rate BETWEEN 0 AND 100),
-    CHECK (min_stock >= 0)
+    CHECK (min_stock >= 0) /* минимальный остаток не должен быть меньше 0 */
 );
 
+/* Склады */
 CREATE TABLE warehouses (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     address VARCHAR(255) NOT NULL,
-    responsible_id INT REFERENCES users(id)
+    responsible_id INT REFERENCES users(id) /* ссылка на кладовщика */
 );
 
+/* Контрагенты */
 CREATE TABLE counterparties (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
-    inn VARCHAR(12) NOT NULL,
-    kpp VARCHAR(9),
+    inn VARCHAR(12) NOT NULL, /* идентификационный номер налогоплательщика */
+    kpp VARCHAR(9), /* код причины постановки на учёт */
     address VARCHAR(255),
     phone VARCHAR(25),
     email VARCHAR(255),
-    is_supplier BOOLEAN NOT NULL DEFAULT FALSE,
-    is_customer BOOLEAN NOT NULL DEFAULT FALSE,
+    is_supplier BOOLEAN NOT NULL DEFAULT FALSE, /* является ли поставщиком */
+    is_customer BOOLEAN NOT NULL DEFAULT FALSE, /* является ли покупателем */
 
     CHECK (is_supplier OR is_customer),
-    CHECK (inn ~ "^([0-9]{10}|[0-9]{12})$"),
-    CHECK (kpp IS NULL OR kpp ~ "^[0-9]{9}$")
+    CHECK (inn ~ '^([0-9]{10}|[0-9]{12})$'), /* инн либо из 10, либо из 12 цифр */
+    CHECK (kpp IS NULL OR kpp ~ '^[0-9]{9}$') /* кпп должен 9 цифр быть если вообще есть */
 )
 
 CREATE TABLE documents (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    type VARCHAR(20) NOT NULL UNIQUE,
-    number VARCHAR(30) NOT NULL UNIQUE,
+    type VARCHAR(20) NOT NULL,
+    number VARCHAR(30) NOT NULL,
     document_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     counterparty_id INTEGER REFERENCES counterparties(id),
-    source_warehouse_id INTEGER REFERENCES warehouses(id),
-    destination_warehouse_id INTEGER REFERENCES warehouses(id),
-    status VARCHAR(20) NOT NULL DEFAULT "draft",
+    source_warehouse_id INTEGER REFERENCES warehouses(id), /* склад отправитель */
+    destination_warehouse_id INTEGER REFERENCES warehouses(id), /* склад получатель */
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
     author_id INTEGER NOT NULL REFERENCES users(id),
     approved_by INTEGER REFERENCES users(id),
-    related_document_id INTEGER REFERENCES documents(id),
-    supplier_number VARCHAR(50),
-    supplier_date DATE,
-    reason TEXT,
+    related_document_id INTEGER REFERENCES documents(id), /* документ, на основании которого создано */
+    supplier_number VARCHAR(50), /* номер документа поставщика */
+    supplier_date DATE, /* дата документа поставщика */
+    reason TEXT, /* причина списания */
     comment TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     posted_at TIMESTAMP,
 
+    UNIQUE (type, number),
+
     CHECK (type IN (
-        "receipt",
-        "shipment",
-        "order",
-        "transfer",
-        "write_off",
-        "inventory",
-        "surplus"
+        'receipt', /* приходная накладная */
+        'shipment', /* расходная накладная */
+        'order', /* заказ покупателя */
+        'transfer', /* акт перемещения */
+        'write_off', /* акт списание */
+        'inventory', /* инвентаризация */
+        'surplus' /* оприходование излишков */
     )),
     CHECK (status IN (
-        "draft",
-        "approved",
-        "posted",
-        "cancelled"
+        'draft', /* черновик */
+        'approved', /* утвержден */
+        'posted', /* проведен */
+        'cancelled' /* отменен */
     )),
     CHECK (source_warehouse_id <> destination_warehouse_id),
     CHECK (id <> related_document_id)
 );
 
+/* Строки документов */
 CREATE TABLE document_items (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id INT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     product_id INTEGER NOT NULL REFERENCES products(id),
     quantity NUMERIC(14, 3) NOT NULL,
     price NUMERIC(14, 2) NOT NULL DEFAULT 0,
-    vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 0,
-    actual_quantity NUMERIC(14, 3),
-    amount NUMERIC(26, 2) GENERATED ALWAYS AS (ROUND(quantity * price, 2)) STORED,
+    vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 0, /* НДС на момент оформления дока */
+    actual_quantity NUMERIC(14, 3), /* фактическое количество товара при инвенте */
+    amount NUMERIC(30, 2) GENERATED ALWAYS AS (ROUND(quantity * price, 2)) STORED, /* итоговая стоимость */
 
     UNIQUE (document_id, product_id),
     
@@ -125,12 +136,13 @@ CREATE TABLE document_items (
     CHECK (actual_quantity >= 0)
 );
 
+/* Остатки товара */
 CREATE TABLE stock (
     warehouse_id INT NOT NULL REFERENCES warehouses(id),
     product_id INT NOT NULL REFERENCES products(id),
-    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0,
-    reserved NUMERIC(14, 3) NOT NULL DEFAULT 0,
-    average_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0, /* общее количество на складе */
+    reserved NUMERIC(14, 3) NOT NULL DEFAULT 0, /* количество зарезервированного под заказы */
+    average_cost NUMERIC(14, 4) NOT NULL DEFAULT 0, /* средний себес единицы */
 
     PRIMARY KEY (warehouse_id, product_id),
 
@@ -140,26 +152,28 @@ CREATE TABLE stock (
     CHECK (average_cost >= 0)
 );
 
+/* Движения товара */
 CREATE TABLE stock_movements (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id INT NOT NULL REFERENCES documents(id),
     warehouse_id INT NOT NULL REFERENCES warehouses(id),
     product_id INT NULL REFERENCES products(id),
-    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0,
-    reserved_change NUMERIC(14, 3) NOT NULL DEFAULT 0,
-    unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0,
+    quantity NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества товара */
+    reserved_change NUMERIC(14, 3) NOT NULL DEFAULT 0, /* изменение количества зарезервированного товара */
+    unit_cost NUMERIC(14, 4) NOT NULL DEFAULT 0, /* себес на момент движения */
     movement_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CHECK (quantity <> 0 OR reserved_change <> 0),
+    CHECK (quantity <> 0 OR reserved_change <> 0), /* либо количество товара либо резерва должны меняться */
     CHECK (unit_cost >= 0)
 );
 
+/* Журнал операций */
 CREATE TABLE audit_log (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id INT NOT NULL REFERENCES users(id),
     action VARCHAR(30), NOT NULL,
-    entity_type VARCHAR(50) NOT NULL,
-    entity_id INT NOT NULL,
+    entity_type VARCHAR(50) NOT NULL, /* тип сущности над которой действие */
+    entity_id INT NOT NULL, /* сама сущность над которой действие */
     description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
