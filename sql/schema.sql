@@ -177,3 +177,36 @@ CREATE TABLE audit_log (
     description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+/* Категории */
+CREATE INDEX idx_categories_parent_id ON categories(parent_id);
+
+/* Товары */
+CREATE INDEX idx_products_category_id ON products(category_id);
+
+/* Документы */
+CREATE INDEX idx_documents_date ON documents(document_date);
+
+CREATE INDEX idx_documents_counterparty_id ON documents(counterparty_id);
+
+CREATE INDEX idx_documents_source_warehouse_id ON documents(source_warehouse_id);
+
+CREATE INDEX idx_documents_destination_warehouse_id ON documents(destination_warehouse_id);
+
+/* Строки документов */
+CREATE INDEX idx_document_items_product_id ON document_items(product_id);
+
+/* Остатки товаров */
+CREATE INDEX idx_stock_product_id ON stock(product_id);
+
+/* Движения товаров */
+CREATE INDEX idx_stock_movements_document_id ON stock_movements(document_id);
+
+CREATE INDEX idx_stock_movements_warehouse_product_date ON stock_movements(warehouse_id, product_id, movement_date);
+
+CREATE INDEX idx_stock_movements_date ON stock_movements(movement_date);
+
+/* Журнал операций */
+CREATE INDEX idx_audit_log_user_id ON audit_log(user_id);
+
+CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
