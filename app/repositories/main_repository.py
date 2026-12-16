@@ -83,3 +83,14 @@ class MainRepository:
                 GROUP BY c.id, p.id, u.short_name ORDER BY c.name, p.article""", (warehouse_id, start, end))
 
             return cursor.fetchall()
+
+    def get_invoice(self, document_type: str, number: str) -> list:
+        with self.conn.cursor() as cursor:
+            cursor.execute("""SELECT p.article, p.name, u.short_name, i.quantity, i.price, i.vat_rate,
+                ROUND(i.amount * i.vat_rate / (100 + i.vat_rate), 2), i.amount
+                FROM public.documents d JOIN public.document_items i ON i.document_id = d.id
+                JOIN public.products p ON p.id = i.product_id
+                JOIN public.units u ON u.id = p.unit_id
+                WHERE d.type = %s AND d.number = %s ORDER BY i.id""", (document_type, number))
+
+            return cursor.fetchall()
