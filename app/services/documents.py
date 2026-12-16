@@ -204,3 +204,47 @@ class Documents(Operations):
                 amount = row["quantity"] if kind == "surplus" else -row["quantity"]
                 self.move(cur, key, warehouse, row["product_id"], amount, 0, row["price"])
             self.finish(cur, key, number, self.user.id)
+
+    def finish(self, cur, key, number, approved_by=None):
+        cur.execute("""UPDATE documents SET status='posted', approved_by=%s, posted_at=LOCALTIMESTAMP
+            WHERE id=%s""", (approved_by, key))
+        if approved_by:
+            self.log(cur, "Утверждение", key, number)
+        self.log(cur, "Проведение", key, number)
+
+    def post(self, key, version):
+        if not self.can_post():
+            raise PermissionError("Нет прав на проведение этого документа.")
+        with self.session(True) as cur:
+            doc = self.record(cur, key)
+            if doc["status"] != "draft" or doc["version"] != version:
+                raise ValueError("Документ изменён или уже проведён.")
+            rows = self.items(cur, key)
+            self.validate(cur, doc, rows)
+            source = doc["source_warehouse_id"]
+            dest = doc["destination_warehouse_id"]
+            approved_by = None
+
+            if self.section in ("inventory", "write_off"):
+                approved_by = self.user.id
+
+            if self.section == "inventory":
+                self.adjust(cur, doc, rows)
+            else:
+                for row in rows:
+                    product = row["product_id"]
+                    amount = row["quantity"]
+                    if self.section == "order":
+                        self.move(cur, key, source, product, 0, amount)
+                    elif self.section in ("receipt", "surplus"):
+                        self.move(cur, key, dest, product, amount, 0, row["price"])
+                    elif self.section == "shipment":
+                        reserve = -amount if doc["related_document_id"] else 0
+                        self.move(cur, key, source, product, -amount, reserve)
+                    elif self.section == "transfer":
+                        cost = self.move(cur, key, source, product, -amount)
+                        self.move(cur, key, dest, product, amount, 0, cost)
+                    elif self.section == "write_off":
+                        self.move(cur, key, source, product, -amount)
+
+            self.finish(cur, key, doc["number"], approved_by)
