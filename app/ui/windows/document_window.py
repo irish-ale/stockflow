@@ -318,3 +318,26 @@ class DocumentWindow(QDialog):
             summary += f"    Всего: {format_value(total)} руб.    В том числе НДС: {format_value(tax)} руб."
         self.ui.summary.setText(summary)
         return rows
+
+    def save_draft(self):
+        rows = self.calculate()
+        if rows is None:
+            raise ValueError(self.ui.summary.text())
+        data = {"comment": self.ui.comment.text().strip(), "related_document_id": self.order_id}
+        for name, field in self.fields.items():
+            if name == "status":
+                continue
+            if isinstance(field, QLineEdit):
+                data[name] = field.text().strip()
+            elif isinstance(field, QDateEdit):
+                data[name] = field.date().toPython()
+            else:
+                data[name] = field.currentData()
+        self.key, self.version = self.operation.save_document(data, rows, self.key, self.version)
+
+    def save(self):
+        try:
+            self.save_draft()
+            self.accept()
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
