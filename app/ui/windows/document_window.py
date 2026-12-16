@@ -211,3 +211,16 @@ class DocumentWindow(QDialog):
         answer = QMessageBox.question(self, self.windowTitle(), message, QMessageBox.StandardButton.Yes |
                                       QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
+
+    def fill_inventory(self):
+        warehouse = self.fields["source_warehouse_id"].currentData()
+        if not warehouse:
+            QMessageBox.warning(self, "Опись", "Выберите склад.")
+            return
+        if self.table.rowCount() and not self.confirm("Заменить текущую опись?"):
+            return
+        try:
+            with self.operation.session() as cur:
+                self.replace_rows(self.operation.inventory(cur, warehouse))
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
