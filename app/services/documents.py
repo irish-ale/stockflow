@@ -147,3 +147,30 @@ class Documents(Operations):
             VALUES (%s, %s, %s, %s, %s, %s, %s)""",
             (key, warehouse, product, quantity, reserved, cost, old_cost))
         return cost
+
+    def undo_movements(self, cur, key):
+        cur.execute("""SELECT * FROM stock_movements WHERE document_id=%s
+            AND reversed_id IS NULL ORDER BY id DESC""", (key,))
+        for row in cur.fetchall():
+            warehouse = row["warehouse_id"]
+            product = row["product_id"]
+            cur.execute("SELECT 1 FROM stock_movements WHERE reversed_id=%s", (row["id"],))
+            if cur.fetchone():
+                continue
+
+            cur.execute("""SELECT id FROM stock_movements
+                WHERE warehouse_id=%s AND product_id=%s AND reversed_id IS NULL
+                AND id NOT IN (SELECT reversed_id FROM stock_movements WHERE reversed_id IS NOT NULL)
+                ORDER BY id DESC LIMIT 1""", (warehouse, product))
+            if cur.fetchone()["id"] != row["id"]:
+                raise ValueError("Сначала отмените более поздние движения этого товара.")
+            if row["previous_cost"] is None:
+                raise ValueError("В истории нет прежней себестоимости товара.")
+
+            cur.execute("""UPDATE stock SET quantity=quantity-%s, reserved=reserved-%s, average_cost=%s
+                WHERE warehouse_id=%s AND product_id=%s""",
+                (row["quantity"], row["reserved_change"], row["previous_cost"], warehouse, product))
+            cur.execute("""INSERT INTO stock_movements
+                (document_id, warehouse_id, product_id, quantity, reserved_change, unit_cost, reversed_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (key, warehouse, product, -row["quantity"], -row["reserved_change"], row["unit_cost"], row["id"]))
