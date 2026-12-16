@@ -130,3 +130,49 @@ class MainWindow(QMainWindow):
         name = self.user.full_name
         role = self.user.role_name
         self.ui.statusbar.showMessage(f"Пользователь: {name} ({role})   |   Сервер БД: PostgreSQL, {self.connection_status}")
+
+    def open_section(self, item) -> None:
+        if item is None:
+            return
+
+        section = item.data(Qt.ItemDataRole.UserRole)
+        if not section:
+            return
+
+        self.create_button.setVisible(Operations(self.service, section).can_edit())
+        self.open_button.setVisible(section in DOCUMENTS or section in FIELDS)
+        self.ui.export_pdf.setVisible(section in REPORTS)
+        self.ui.print_table.setVisible(section in ("receipt", "shipment"))
+        self.section = section
+        self.rows = []
+        self.ui.title.setText(TITLES[section])
+        self.ui.search.clear()
+        self.ui.low_stock.setChecked(False)
+
+        stock = section in ("stock", "reorder")
+        warehouse = section == "stock" or section in REPORTS
+        self.ui.warehouse.setVisible(warehouse)
+        self.ui.category.setVisible(warehouse or section in ("products", "users") or section in DOCUMENTS)
+        self.ui.low_stock.setVisible(section == "stock")
+        self.ui.legend.setVisible(stock)
+        self.ui.period.setVisible(section in ("balance", "sales", "turnover"))
+        self.ui.from_label.setVisible(section != "balance")
+        self.ui.start_date.setVisible(section != "balance")
+        self.ui.to_label.setText("На дату" if section == "balance" else "по")
+
+        if (warehouse and section != "sales") or section == "products":
+            self.ui.search.setPlaceholderText("Поиск по артикулу или наименованию...")
+        else:
+            self.ui.search.setPlaceholderText("Поиск по таблице...")
+
+        self.model.set_rows(self.get_headers(), [], stock)
+        self.set_columns()
+        QTimer.singleShot(0, self.set_columns)
+        if section in DOCUMENTS:
+            self.ui.table.sortByColumn(1, Qt.SortOrder.DescendingOrder)
+        elif section == "audit_log":
+            self.ui.table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
+        else:
+            self.ui.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+
+        self.refresh()
