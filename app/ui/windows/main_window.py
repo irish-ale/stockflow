@@ -176,3 +176,27 @@ class MainWindow(QMainWindow):
             self.ui.table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
 
         self.refresh()
+
+    def create_record(self):
+        self.edit_record(None)
+
+    def open_record(self):
+        index = self.ui.table.currentIndex()
+        if not index.isValid():
+            QMessageBox.information(self, "Открыть", "Выберите строку.")
+            return
+        self.edit_record(self.model.rows[index.row()][-1])
+
+    def edit_record(self, key):
+        try:
+            if self.section in DOCUMENTS:
+                window = DocumentWindow(Documents(self.service, self.section), key, self)
+            elif self.section in FIELDS:
+                window = CardWindow(Operations(self.service, self.section), key, self)
+            else:
+                return
+            window.exec()
+            window.deleteLater()
+            self.refresh()
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
