@@ -54,3 +54,32 @@ class MainService:
             repository = MainRepository(conn)
             repository.check_user(self.user.id, self.user.role_code)
             return repository.get_warehouses(), repository.get_categories()
+
+    def get_rows(self, section: str, warehouse_id: int | None, start: date, end: date) -> list:
+        self.check_access(section)
+
+        with get_connection(self.db_config) as conn:
+            repository = MainRepository(conn)
+            repository.check_user(self.user.id, self.user.role_code)
+
+            if section in ("stock", *REPORTS):
+                if warehouse_id is None and section == "stock":
+                    return []
+
+                if section == "balance":
+                    return repository.get_balance(warehouse_id, end)
+
+                if section in ("turnover", "sales"):
+                    if start > end:
+                        raise ValueError("Дата начала периода позже даты окончания.")
+                    if section == "sales":
+                        return repository.get_sales(warehouse_id, start, end)
+
+                    return repository.get_turnover(warehouse_id, start, end)
+
+                return repository.get_stock(warehouse_id)
+
+            if section in DOCUMENTS:
+                return repository.get_documents(section)
+
+            return repository.get_directory(section)
