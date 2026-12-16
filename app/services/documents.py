@@ -97,3 +97,26 @@ class Documents(Operations):
             for row in rows:
                 if row["quantity"] > remaining.get(row["product_id"], 0):
                     raise ValueError("Количество превышает остаток по заказу.")
+
+    def save_document(self, data, rows, key=None, version=None):
+        if not self.can_edit() or self.section not in DOCUMENTS:
+            raise PermissionError("Нет прав на оформление документа.")
+        with self.session(True) as cur:
+            if key:
+                old = self.record(cur, key)
+                if old["status"] != "draft" or version != old["version"]:
+                    raise ValueError("Документ изменён или уже проведён.")
+            self.validate(cur, data, rows)
+            values: dict = {"type": self.section}
+            if not key:
+                values["author_id"] = self.user.id
+            for field in ("number", "document_date", "counterparty_id", "source_warehouse_id",
+                          "destination_warehouse_id", "supplier_number", "supplier_date",
+                          "reason", "comment", "related_document_id"):
+                values[field] = data.get(field)
+
+            result = self.save(cur, values, key)
+            cur.execute("DELETE FROM document_items WHERE document_id=%s", (result,))
+            self.add_items(cur, result, rows)
+            self.log(cur, "Изменение" if key else "Создание", result, data["number"])
+            return result, self.record(cur, result)["version"]
