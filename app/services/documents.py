@@ -120,3 +120,30 @@ class Documents(Operations):
             self.add_items(cur, result, rows)
             self.log(cur, "Изменение" if key else "Создание", result, data["number"])
             return result, self.record(cur, result)["version"]
+
+    def move(self, cur, key, warehouse, product, quantity, reserved=0, price=0):
+        cur.execute("""SELECT quantity, reserved, average_cost FROM stock
+            WHERE warehouse_id=%s AND product_id=%s""", (warehouse, product))
+        stock = cur.fetchone() or {"quantity": 0, "reserved": 0, "average_cost": 0}
+        total = stock["quantity"] + quantity
+        booked = stock["reserved"] + reserved
+        if booked < 0 or total < booked:
+            raise ValueError(f"Недостаточно свободного остатка или резерва. Код товара: {product}.")
+
+        old_cost = stock["average_cost"]
+        cost = old_cost
+        average = old_cost if total else 0
+        if quantity > 0:
+            cost = price
+            average = (stock["quantity"] * old_cost + quantity * price) / total
+
+        cur.execute("""INSERT INTO stock (warehouse_id, product_id, quantity, reserved, average_cost)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (warehouse_id, product_id) DO UPDATE SET
+            quantity=excluded.quantity, reserved=excluded.reserved, average_cost=excluded.average_cost""",
+            (warehouse, product, total, booked, average))
+        cur.execute("""INSERT INTO stock_movements
+            (document_id, warehouse_id, product_id, quantity, reserved_change, unit_cost, previous_cost)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (key, warehouse, product, quantity, reserved, cost, old_cost))
+        return cost
