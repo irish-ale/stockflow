@@ -341,3 +341,27 @@ class DocumentWindow(QDialog):
             self.accept()
         except (ValueError, PermissionError, psycopg.Error) as e:
             show_error(self, e)
+
+    def post(self):
+        if not self.confirm("Провести документ?"):
+            return
+        try:
+            if self.editable:
+                self.save_draft()
+            self.operation.post(self.key, self.version)
+            self.accept()
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
+
+    def undo(self):
+        if not self.confirm("Отменить проведение и вернуть документ в черновики?"):
+            return
+        try:
+            self.operation.undo(self.key, self.version)
+            self.accept()
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
+
+    def reject(self):
+        if not self.editable or self.confirm("Закрыть без сохранения изменений?"):
+            super().reject()
