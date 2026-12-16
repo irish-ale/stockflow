@@ -82,3 +82,40 @@ class Operations:
     def log(self, cur, action, key, description):
         cur.execute("""INSERT INTO audit_log(user_id, action, entity_type, entity_id, description)
             VALUES (%s,%s,%s,%s,%s)""", (self.user.id, action, self.table, key, description))
+
+    def record(self, cur, key):
+        query = sql.SQL("SELECT *, xmin::text AS version FROM {} WHERE id=%s").format(sql.Identifier(self.table))
+        cur.execute(query, (key,))
+        data = cur.fetchone()
+        if not data:
+            raise ValueError("Запись больше не существует.")
+        if self.table == "documents" and data["type"] != self.section:
+            raise PermissionError("Недоступный тип документа.")
+        if self.section == "suppliers" and not data["is_supplier"]:
+            raise PermissionError("Это не поставщик.")
+        if self.section == "customers" and not data["is_customer"]:
+            raise PermissionError("Это не покупатель.")
+        data.pop("password_hash", None)
+        return data
+
+    def save(self, cur, data, key=None):
+        table = sql.Identifier(self.table)
+        columns = []
+        params = []
+        for name in data:
+            columns.append(sql.Identifier(name))
+            params.append(data[name])
+
+        if key is None:
+            values = sql.SQL(", ").join(sql.Placeholder() * len(columns))
+            query = sql.SQL("INSERT INTO {} ({}) VALUES ({}) RETURNING id").format(
+                table, sql.SQL(", ").join(columns), values)
+        else:
+            updates = []
+            for column in columns:
+                updates.append(sql.SQL("{}=%s").format(column))
+            query = sql.SQL("UPDATE {} SET {} WHERE id=%s RETURNING id").format(table, sql.SQL(", ").join(updates))
+            params.append(key)
+
+        cur.execute(query, params)
+        return cur.fetchone()["id"]
