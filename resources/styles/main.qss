@@ -1,0 +1,107 @@
+QWidget {
+    font-family: Arial;
+    font-size: 19px;
+    color: #3c3c3c;
+}
+
+QDialog {
+    background-color: white;
+}
+
+QLineEdit {
+    background-color: white;
+    border: 2px solid #595959;
+    padding: 0 8px;
+    min-height: 41px;
+    selection-background-color: #c7d6e8;
+    selection-color: #3c3c3c;
+}
+
+QPushButton {
+    background-color: #f5f5f5;
+    border: 2px solid #595959;
+    border-radius: 5px;
+    min-width: 108px;
+    min-height: 46px;
+    padding: 0 16px;
+}
+
+QPushButton:default {
+    background-color: #c7d6e8;
+    font-weight: bold;
+}
+
+QMainWindow, QMenuBar, QTableView {
+    background: white;
+}
+
+QWidget#workspace QPushButton {
+    min-height: 40px;
+    min-width: 0;
+}
+
+QPushButton:disabled {
+    color: #707070;
+    border-color: #aaa;
+}
+
+QMenuBar {
+    border-bottom: 1px solid #595959;
+}
+
+QMenuBar::item {
+    padding: 9px 12px;
+}
+
+QListWidget#navigation {
+    background: #ebebeb;
+    border: none;
+    border-right: 1px solid #595959;
+    padding: 8px;
+}
+
+QListWidget::item {
+    padding-left: 8px;
+}
+
+QListWidget, QTableView {
+    selection-background-color: #c7d6e8;
+    selection-color: #3c3c3c;
+}
+
+QLabel#title {
+    font-size: 26px;
+    font-weight: bold;
+}
+
+QComboBox, QDateEdit {
+    font-size: 17px;
+    min-height: 39px;
+}
+
+QTableView {
+    font-size: 17px;
+    border: 1px solid #595959;
+    gridline-color: #595959;
+}
+
+QHeaderView::section {
+    background: #cdcdcd;
+    border: none;
+    border-right: 1px solid #595959;
+    border-bottom: 1px solid #595959;
+    padding-left: 5px;
+    font: bold 17px Arial;
+}
+
+QLabel#swatch {
+    background: #fbdfcf;
+    border: 1px solid #595959;
+}
+
+QStatusBar {
+    background: #cdcdcd;
+    border-top: 1px solid #595959;
+    min-height: 40px;
+    font-size: 17px;
+}
