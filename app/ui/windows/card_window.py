@@ -93,3 +93,25 @@ class CardWindow(QDialog):
         self.ui.cancel.clicked.connect(self.reject)
         self.ui.save.clicked.connect(self.save)
         self.ui.save.setDefault(True)
+
+    def save(self):
+        data = {}
+        for field, widget in self.fields.items():
+            if isinstance(widget, QComboBox):
+                data[field] = widget.currentData()
+            elif isinstance(widget, QCheckBox):
+                data[field] = widget.isChecked()
+            elif isinstance(widget, QDoubleSpinBox):
+                data[field] = widget.value()
+            else:
+                data[field] = widget.text()
+
+        if "password" in data and data["password"] != self.confirm.text():
+            QMessageBox.warning(self, "Пользователь", "Пароли не совпадают.")
+            return
+
+        try:
+            self.operation.save_card(data, self.key, self.version)
+            self.accept()
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
