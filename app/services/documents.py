@@ -248,3 +248,26 @@ class Documents(Operations):
                         self.move(cur, key, source, product, -amount)
 
             self.finish(cur, key, doc["number"], approved_by)
+
+    def undo(self, key, version):
+        if self.user.role_code not in ("admin", "director"):
+            raise PermissionError("Недостаточно прав для отмены проведения.")
+        with self.session(True) as cur:
+            doc = self.record(cur, key)
+            if doc["status"] != "posted" or doc["version"] != version:
+                raise ValueError("Обновите документ.")
+            if self.section in ("write_off", "surplus") and doc["related_document_id"]:
+                raise ValueError("Отмените проведение исходной инвентаризации.")
+
+            cur.execute("SELECT id, number FROM documents WHERE related_document_id=%s AND status='posted'", (key,))
+            children = cur.fetchall()
+            if children and self.section != "inventory":
+                raise ValueError("Сначала отмените связанные накладные.")
+            for child in children:
+                self.undo_movements(cur, child["id"])
+                cur.execute("UPDATE documents SET status='cancelled',posted_at=NULL WHERE id=%s", (child["id"],))
+                self.log(cur, "Отмена проведения", child["id"], child["number"])
+
+            self.undo_movements(cur, key)
+            cur.execute("UPDATE documents SET status='draft',approved_by=NULL,posted_at=NULL WHERE id=%s", (key,))
+            self.log(cur, "Отмена проведения", key, doc["number"])
