@@ -95,3 +95,44 @@ class DocumentWindow(QDialog):
         self.ui.undo.clicked.connect(self.undo)
         self.replace_rows(rows)
         self.table.itemChanged.connect(self.calculate)
+
+    def setup_fields(self, cur, data, status):
+        self.add_field("number", "Номер", QLineEdit(data.get("number", "")))
+        self.add_field("document_date", "Дата", self.date_field(data.get("document_date")))
+        self.add_field("status", "Статус", QLineEdit(STATUS[status]))
+
+        if self.kind in ("receipt", "purchase_order"):
+            cur.execute(LOOKUPS["supplier"])
+            self.add_field("counterparty_id", "Поставщик", combo_box(cur.fetchall(), data.get("counterparty_id")))
+        if self.kind in ("order", "shipment"):
+            cur.execute(LOOKUPS["customer"])
+            self.add_field("counterparty_id", "Покупатель", combo_box(cur.fetchall(), data.get("counterparty_id")))
+
+        cur.execute(LOOKUPS["warehouse"])
+        warehouses = cur.fetchall()
+        if self.kind not in ("receipt", "purchase_order", "surplus"):
+            label = "Откуда" if self.kind == "transfer" else "Склад"
+            self.add_field("source_warehouse_id", label, combo_box(warehouses, data.get("source_warehouse_id")))
+        if self.kind in ("receipt", "purchase_order", "surplus", "transfer"):
+            label = "Куда" if self.kind == "transfer" else "Склад"
+            self.add_field("destination_warehouse_id", label, combo_box(warehouses, data.get("destination_warehouse_id")))
+
+        if self.kind == "receipt":
+            self.add_field("supplier_number", "№ поставщика", QLineEdit(data.get("supplier_number") or ""))
+            self.add_field("supplier_date", "Дата поставщика", self.date_field(data.get("supplier_date")))
+        if self.kind in ("write_off", "surplus"):
+            self.add_field("reason", "Причина", QLineEdit(data.get("reason") or ""))
+
+    def add_field(self, name, title, widget):
+        row, column = divmod(len(self.fields), 3)
+        widget.setEnabled(self.editable and name != "status")
+        self.ui.fields.addWidget(QLabel(title + ":"), row, column * 2)
+        self.ui.fields.addWidget(widget, row, column * 2 + 1)
+        self.fields[name] = widget
+
+    def date_field(self, value):
+        value = value or date.today()
+        widget = QDateEdit(QDate(value.year, value.month, value.day))
+        widget.setDisplayFormat("dd.MM.yyyy")
+        widget.setCalendarPopup(True)
+        return widget
