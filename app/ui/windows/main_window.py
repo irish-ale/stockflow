@@ -310,3 +310,74 @@ class MainWindow(QMainWindow):
         self.connection_status = "подключено"
         self.update_status()
         self.filter_rows()
+
+    def filter_rows(self) -> None:
+        search = self.ui.search.text().strip().casefold()
+        category = self.ui.category.currentData()
+        self.ui.category.setToolTip(self.ui.category.currentText())
+        self.ui.warehouse.setToolTip(self.ui.warehouse.currentText())
+        stock = self.section in ("stock", "reorder")
+        low_only = self.ui.low_stock.isChecked() or self.section == "reorder"
+        rows = []
+        total = Decimal("0.00")
+
+        for row in self.rows:
+            if self.section == "stock" or self.section in REPORTS:
+                if category is not None and row[-1] != category:
+                    continue
+                row = row[:-1]
+
+            elif self.section in ("users", "products"):
+                if category is not None and row[2] != category:
+                    continue
+
+            elif self.section in DOCUMENTS and category is not None and row[5] != category:
+                continue
+
+            if stock and low_only and row[5] >= row[6]:
+                continue
+
+            if search:
+                values = row[:len(self.get_headers())]
+                if stock or self.section in ("turnover", "balance", "products"):
+                    values = row[:2]
+
+                found = False
+                for value in values:
+                    if search in format_value(value).casefold():
+                        found = True
+                        break
+
+                if not found:
+                    continue
+
+            if stock:
+                total += row[3] * row[7]
+            elif self.section == "sales":
+                total += row[5]
+
+            rows.append(row)
+
+        self.model.set_rows(self.get_headers(), rows, stock)
+        header = self.ui.table.horizontalHeader()
+        self.model.sort(header.sortIndicatorSection(), header.sortIndicatorOrder())
+        self.ui.table.setMaximumHeight(min(16777215, 48 + max(3, len(rows)) * 44))
+        self.ui.export_pdf.setEnabled(bool(rows) and self.section in REPORTS)
+        self.ui.print_table.setEnabled(bool(rows) and self.section in ("receipt", "shipment"))
+
+        summary = f"Всего позиций: {len(rows)}"
+        total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if stock:
+            summary += f"    Стоимость остатков по оптовым ценам: {format_value(total)} руб."
+        elif self.section == "sales":
+            summary += f"    Сумма продаж: {format_value(total)} руб."
+
+        if not rows:
+            if (stock or self.section in REPORTS) and self.ui.warehouse.itemText(0) == "Нет складов":
+                summary = "В справочнике нет складов."
+            elif self.rows:
+                summary = "По заданным условиям ничего не найдено."
+            else:
+                summary = "Нет записей."
+
+        self.ui.summary.setText(summary)
