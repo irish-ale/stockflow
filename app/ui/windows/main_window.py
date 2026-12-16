@@ -200,3 +200,38 @@ class MainWindow(QMainWindow):
             self.refresh()
         except (ValueError, PermissionError, psycopg.Error) as e:
             show_error(self, e)
+
+    def get_headers(self) -> list:
+        if self.section in DOCUMENTS:
+            return HEADERS["documents"]
+        return HEADERS[self.section]
+
+    def set_columns(self) -> None:
+        if not self.section:
+            return
+
+        table = self.ui.table
+        width = table.viewport().width()
+        headers = self.get_headers()
+
+        if self.section in ("stock", "reorder"):
+            widths = [115, max(190, width - 770), 60, 106, 92, 125, 108, 155]
+        else:
+            widths = []
+            for name in headers:
+                size = max(140, width // len(headers), len(name) * 10 + 36)
+                widths.append(size)
+
+        for column, size in enumerate(widths):
+            table.setColumnWidth(column, size)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "section") and self.section:
+            if self.width() < 1350:
+                self.ui.filters.setDirection(QBoxLayout.Direction.TopToBottom)
+                self.ui.filters.setSpacing(8)
+            else:
+                self.ui.filters.setDirection(self.ui.filters.Direction.LeftToRight)
+
+            QTimer.singleShot(0, self.set_columns)
