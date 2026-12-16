@@ -164,3 +164,50 @@ class DocumentWindow(QDialog):
             if not self.editable or column not in editable:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.table.setItem(index, column, item)
+
+    def select_product(self, checked=False, search=""):
+        options = {}
+        for product in self.products.values():
+            title = product["article"] + " — " + product["name"]
+            if not product["is_archived"] and search.casefold() in title.casefold():
+                options[title] = product
+
+        if not options:
+            QMessageBox.information(self, "Товары", "Подходящих товаров нет.")
+            return
+
+        title, ok = QInputDialog.getItem(self, "Добавить товар", "Товар:", list(options), 0, False)
+        if not ok:
+            return
+
+        product = options[title]
+        for i in range(self.table.rowCount()):
+            if self.cell(i, 0).data(Qt.ItemDataRole.UserRole) == product["id"]:
+                self.table.selectRow(i)
+                return
+
+        price = product["purchase_price"]
+        if self.kind in ("shipment", "order"):
+            price = product["wholesale_price"]
+
+        self.table.blockSignals(True)
+        self.add_row({"product_id": product["id"], "quantity": 1, "price": price, "vat_rate": product["vat_rate"]})
+        self.table.blockSignals(False)
+        self.calculate()
+        self.table.setCurrentCell(self.table.rowCount() - 1, 2)
+
+    def search_product(self):
+        search, ok = QInputDialog.getText(self, "Подбор товаров", "Артикул или наименование:")
+        if ok:
+            self.select_product(search=search.strip())
+
+    def remove_row(self):
+        row = self.table.currentRow()
+        if row >= 0:
+            self.table.removeRow(row)
+            self.calculate()
+
+    def confirm(self, message):
+        answer = QMessageBox.question(self, self.windowTitle(), message, QMessageBox.StandardButton.Yes |
+                                      QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        return answer == QMessageBox.StandardButton.Yes
