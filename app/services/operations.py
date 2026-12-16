@@ -119,3 +119,65 @@ class Operations:
 
         cur.execute(query, params)
         return cur.fetchone()["id"]
+
+    def save_card(self, data, key=None, version=None):
+        if not self.can_edit() or self.section not in FIELDS:
+            raise PermissionError("Нет прав на изменение справочника.")
+
+        values = {}
+        for field in FIELDS[self.section]:
+            value = data.get(field)
+            if isinstance(value, str) and field != "password":
+                value = value.strip() or None
+            if value is None and field not in ("barcode", "parent_id", "responsible_id", "phone", "email", "address", "kpp", "password"):
+                raise ValueError("Заполните обязательные поля.")
+            values[field] = value
+
+        if self.section == "warehouses" and not values["address"]:
+            raise ValueError("Введите адрес склада.")
+
+        if self.table == "counterparties":
+            if not re.fullmatch(r"[0-9]{10}([0-9]{2})?", values["inn"]):
+                raise ValueError("ИНН должен содержать 10 или 12 цифр.")
+            if values["kpp"] and not re.fullmatch(r"[0-9]{9}", values["kpp"]):
+                raise ValueError("КПП должен содержать 9 цифр.")
+            if values["email"] and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", values["email"]):
+                raise ValueError("Проверьте электронную почту.")
+            if values["phone"] and not re.fullmatch(r"[+()0-9 -]{5,25}", values["phone"]):
+                raise ValueError("Проверьте номер телефона.")
+            flag = "is_supplier" if self.section == "suppliers" else "is_customer"
+            values[flag] = True
+
+        if self.section == "users":
+            password = values.pop("password")
+            if not key and not password:
+                raise ValueError("Введите пароль.")
+            if password:
+                if len(password.encode("utf-8")) > 72:
+                    raise ValueError("Пароль превышает 72 байта.")
+                values["password_hash"] = hash_password(password)
+
+        with self.session(True) as cur:
+            if key:
+                old = self.record(cur, key)
+                if old["version"] != version:
+                    raise ValueError("Запись уже изменена. Откройте её заново.")
+                if self.section == "users" and key == self.user.id:
+                    if not values["is_active"] or old["role_id"] != values["role_id"]:
+                        raise ValueError("Нельзя отключить себя или поменять собственную роль.")
+                if self.section == "categories":
+                    parent = values["parent_id"]
+                    seen = {key}
+                    while parent:
+                        if parent in seen:
+                            raise ValueError("Циклическая вложенность категорий.")
+                        seen.add(parent)
+                        cur.execute("SELECT parent_id FROM categories WHERE id=%s", (parent,))
+                        category = cur.fetchone()
+                        if not category:
+                            raise ValueError("Категория больше не существует.")
+                        parent = category["parent_id"]
+
+            result = self.save(cur, values, key)
+            self.log(cur, "Изменение" if key else "Создание", result, values.get("name") or values.get("login") or values.get("full_name"))
+            return result
