@@ -69,3 +69,17 @@ class MainRepository:
                 GROUP BY p.id, u.short_name ORDER BY p.article""", (warehouse_id, end))
 
             return cursor.fetchall()
+
+    def get_sales(self, warehouse_id: int | None, start: date, end: date) -> list:
+        with self.conn.cursor() as cursor:
+            cursor.execute("""SELECT c.name, p.article, p.name, u.short_name,
+                SUM(i.quantity), SUM(i.amount), p.category_id
+                FROM public.documents d JOIN public.document_items i ON i.document_id = d.id
+                JOIN public.products p ON p.id = i.product_id
+                JOIN public.units u ON u.id = p.unit_id
+                JOIN public.counterparties c ON c.id = d.counterparty_id
+                WHERE d.type = 'shipment' AND d.status = 'posted' AND d.source_warehouse_id = COALESCE(%s, d.source_warehouse_id)
+                AND d.document_date >= %s AND d.document_date < %s::date + 1
+                GROUP BY c.id, p.id, u.short_name ORDER BY c.name, p.article""", (warehouse_id, start, end))
+
+            return cursor.fetchall()
