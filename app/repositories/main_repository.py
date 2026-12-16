@@ -107,3 +107,40 @@ class MainRepository:
                 WHERE d.type = %s ORDER BY d.document_date DESC""", (document_type,))
 
             return cursor.fetchall()
+
+    def get_directory(self, section: str) -> list:
+        with self.conn.cursor() as cursor:
+            if section == "users":
+                cursor.execute("""SELECT u.login, u.full_name, r.name, u.is_active, u.created_at, u.id
+                    FROM public.users u JOIN public.roles r ON r.id = u.role_id ORDER BY u.login""")
+
+            elif section == "warehouses":
+                cursor.execute("""SELECT w.name, w.address, u.full_name, w.id FROM public.warehouses w
+                    LEFT JOIN public.users u ON u.id = w.responsible_id ORDER BY w.name""")
+
+            elif section == "units":
+                cursor.execute("SELECT short_name, full_name, id FROM public.units ORDER BY full_name")
+
+            elif section == "categories":
+                cursor.execute("""SELECT c.name, parent.name, c.id FROM public.categories c
+                    LEFT JOIN public.categories parent ON parent.id = c.parent_id ORDER BY c.name""")
+
+            elif section == "products":
+                cursor.execute("""SELECT p.article, p.name, c.name, u.short_name, p.purchase_price,
+                    p.wholesale_price, p.vat_rate, p.min_stock, p.is_archived, p.id
+                    FROM public.products p JOIN public.categories c ON c.id = p.category_id
+                    JOIN public.units u ON u.id = p.unit_id ORDER BY p.article""")
+
+            elif section in ("suppliers", "customers"):
+                cursor.execute("""SELECT name, inn, kpp, address, phone, email, id FROM public.counterparties
+                    WHERE (is_supplier AND %s) OR (is_customer AND %s) ORDER BY name""",
+                    (section == "suppliers", section == "customers"))
+
+            elif section == "audit_log":
+                cursor.execute("""SELECT a.created_at, u.full_name, a.action, a.entity_type, a.entity_id, a.description
+                    FROM public.audit_log a JOIN public.users u ON u.id = a.user_id ORDER BY a.created_at DESC""")
+
+            else:
+                raise ValueError("Неизвестный раздел")
+
+            return cursor.fetchall()
