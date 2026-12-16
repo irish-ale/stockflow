@@ -33,3 +33,67 @@ class Documents(Operations):
             cur.execute("""INSERT INTO document_items(document_id, product_id, quantity, price, vat_rate, actual_quantity)
                 VALUES (%s,%s,%s,%s,%s,%s)""", (key, row["product_id"], row["quantity"], row["price"],
                 row["vat_rate"], row.get("actual_quantity")))
+
+    def validate(self, cur, data, rows):
+        kind = self.section
+        if not data["number"].strip() or not rows:
+            raise ValueError("Введите номер документа и добавьте товары.")
+        source = data.get("source_warehouse_id")
+        dest = data.get("destination_warehouse_id")
+        if kind in ("receipt", "purchase_order", "transfer", "surplus") and not dest:
+            raise ValueError("Укажите склад-получатель.")
+        if kind not in ("receipt", "purchase_order", "surplus") and not source:
+            raise ValueError("Укажите склад.")
+        if kind == "transfer" and source == dest:
+            raise ValueError("Склады должны различаться.")
+        if kind == "write_off" and not data.get("reason"):
+            raise ValueError("Введите причину списания.")
+        if kind == "receipt" and not (data.get("supplier_number") and data.get("supplier_date")):
+            raise ValueError("Укажите номер и дату документа поставщика.")
+        if kind in ("receipt", "purchase_order", "shipment", "order"):
+            cur.execute("SELECT is_supplier, is_customer FROM counterparties WHERE id=%s", (data.get("counterparty_id"),))
+            company = cur.fetchone()
+            field = "is_supplier" if kind in ("receipt", "purchase_order") else "is_customer"
+            if not company or not company[field]:
+                raise ValueError("Выберите соответствующего контрагента.")
+
+        seen = set()
+        for row in rows:
+            product = row["product_id"]
+            if not product or product in seen:
+                raise ValueError("Выберите товар. Повторяющиеся позиции не допускаются.")
+            seen.add(product)
+            if row["price"] < 0 or not 0 <= row["vat_rate"] <= 100:
+                raise ValueError("Проверьте цену и ставку НДС.")
+            if kind == "inventory":
+                if row.get("actual_quantity") is None or row["actual_quantity"] < 0:
+                    raise ValueError("Укажите фактическое количество.")
+            elif row["quantity"] <= 0:
+                raise ValueError("Количество должно быть положительным.")
+
+        if kind == "inventory":
+            current = self.inventory(cur, source)
+            amounts = {}
+            for item in current:
+                amounts[item["product_id"]] = item["quantity"]
+            if set(amounts) != seen:
+                raise ValueError("Состав описи изменился. Заполните её заново.")
+            for row in rows:
+                if amounts[row["product_id"]] != row["quantity"]:
+                    raise ValueError("Остатки изменились. Обновите опись.")
+
+        related = data.get("related_document_id")
+        if related:
+            expected = "order" if kind == "shipment" else "purchase_order"
+            cur.execute("""SELECT * FROM documents WHERE id=%s AND type=%s AND status='posted'""", (related, expected))
+            order = cur.fetchone()
+            if not order or order["counterparty_id"] != data.get("counterparty_id"):
+                raise ValueError("Проверьте заказ и контрагента.")
+            if order["source_warehouse_id"] != source or order["destination_warehouse_id"] != dest:
+                raise ValueError("Склад должен соответствовать заказу.")
+            remaining = {}
+            for item in self.remaining_items(cur, related):
+                remaining[item["product_id"]] = item["quantity"]
+            for row in rows:
+                if row["quantity"] > remaining.get(row["product_id"], 0):
+                    raise ValueError("Количество превышает остаток по заказу.")
