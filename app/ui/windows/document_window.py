@@ -224,3 +224,38 @@ class DocumentWindow(QDialog):
                 self.replace_rows(self.operation.inventory(cur, warehouse))
         except (ValueError, PermissionError, psycopg.Error) as e:
             show_error(self, e)
+
+    def from_order(self):
+        kind = "order" if self.kind == "shipment" else "purchase_order"
+        try:
+            with self.operation.session() as cur:
+                cur.execute("""SELECT d.*, c.name FROM documents d JOIN counterparties c ON c.id=d.counterparty_id
+                    WHERE d.type=%s AND d.status='posted' ORDER BY d.document_date DESC""", (kind,))
+                orders = cur.fetchall()
+            choices = {"Без заказа": None}
+            for order in orders:
+                choices[order["number"] + " — " + order["name"]] = order
+            title, ok = QInputDialog.getItem(self, "Основание", "Заказ:", list(choices), 0, False)
+            if not ok:
+                return
+            order = choices[title]
+            if not order:
+                self.order_id = None
+                self.ui.order.setText("Из заказа")
+                return
+
+            if self.table.rowCount() and not self.confirm("Заменить строки документа товарами из заказа?"):
+                return
+            with self.operation.session() as cur:
+                rows = self.operation.remaining_items(cur, order["id"])
+            if not rows:
+                raise ValueError("Заказ уже выполнен полностью.")
+            self.order_id = order["id"]
+            self.ui.order.setText("Заказ № " + order["number"])
+            for name in ("counterparty_id", "source_warehouse_id", "destination_warehouse_id"):
+                if name in self.fields:
+                    field = self.fields[name]
+                    field.setCurrentIndex(field.findData(order[name]))
+            self.replace_rows(rows)
+        except (ValueError, PermissionError, psycopg.Error) as e:
+            show_error(self, e)
