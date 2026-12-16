@@ -94,3 +94,16 @@ class MainRepository:
                 WHERE d.type = %s AND d.number = %s ORDER BY i.id""", (document_type, number))
 
             return cursor.fetchall()
+
+    def get_documents(self, document_type: str) -> list:
+        with self.conn.cursor() as cursor:
+            cursor.execute("""SELECT d.number, d.document_date, c.name, src.name, dst.name,
+                CASE d.status WHEN 'draft' THEN 'Черновик' WHEN 'approved' THEN 'Утверждён'
+                WHEN 'posted' THEN 'Проведён' WHEN 'cancelled' THEN 'Отменён' END, d.id
+                FROM public.documents d
+                LEFT JOIN public.counterparties c ON c.id = d.counterparty_id
+                LEFT JOIN public.warehouses src ON src.id = d.source_warehouse_id
+                LEFT JOIN public.warehouses dst ON dst.id = d.destination_warehouse_id
+                WHERE d.type = %s ORDER BY d.document_date DESC""", (document_type,))
+
+            return cursor.fetchall()
