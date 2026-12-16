@@ -34,3 +34,23 @@ class MainService:
         with get_connection(self.db_config) as conn:
             repository = MainRepository(conn)
             repository.check_user(self.user.id, self.user.role_code)
+
+    def get_invoice(self, section: str, number: str) -> list:
+        self.check_access(section)
+        if section not in ("receipt", "shipment"):
+            raise PermissionError("Для печати выберите накладную.")
+
+        with get_connection(self.db_config) as conn:
+            repository = MainRepository(conn)
+            repository.check_user(self.user.id, self.user.role_code)
+            return repository.get_invoice(section, number)
+
+    def get_filters(self, section: str) -> tuple:
+        self.check_access(section)
+        if section not in ("stock", *REPORTS):
+            raise PermissionError("Фильтры склада недоступны для этого раздела.")
+
+        with get_connection(self.db_config) as conn:
+            repository = MainRepository(conn)
+            repository.check_user(self.user.id, self.user.role_code)
+            return repository.get_warehouses(), repository.get_categories()
