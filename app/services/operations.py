@@ -38,3 +38,29 @@ LOOKUPS = {
     "supplier": "SELECT id, name FROM counterparties WHERE is_supplier ORDER BY name",
     "customer": "SELECT id, name FROM counterparties WHERE is_customer ORDER BY name"
 }
+
+
+class Operations:
+    def __init__(self, service: MainService, section: str) -> None:
+        self.service = service
+        self.section = section
+        self.user = service.user
+        self.table = section
+        if section in ("customers", "suppliers"):
+            self.table = "counterparties"
+        elif section in DOCUMENTS:
+            self.table = "documents"
+
+    def can_edit(self) -> bool:
+        return self.section in EDIT.get(self.user.role_code, ())
+
+    def can_post(self) -> bool:
+        if self.user.role_code == "admin":
+            return self.section in DOCUMENTS
+        if self.section in ("inventory", "write_off"):
+            return self.user.role_code == "director"
+        if self.section == "order":
+            return self.user.role_code == "sales_manager"
+        if self.section == "purchase_order":
+            return self.user.role_code == "purchase_manager"
+        return self.user.role_code == "warehouse_keeper" and self.section in ("receipt", "shipment", "transfer")
