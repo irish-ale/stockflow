@@ -444,3 +444,22 @@ class MainWindow(QMainWindow):
             save_report(path, title, self.report_details(), self.model.headers, rows, self.ui.summary.text())
         except OSError:
             QMessageBox.warning(self, "Ошибка записи", "Закройте PDF, если он открыт, и проверьте права на запись.")
+
+    def print_document(self) -> None:
+        index = self.ui.table.currentIndex()
+        if not index.isValid():
+            QMessageBox.information(self, "Печать", "Выберите накладную в таблице.")
+            return
+
+        document = self.model.rows[index.row()][:6]
+        try:
+            rows = self.service.get_invoice(self.section, document[0])
+        except (psycopg.Error, PermissionError) as e:
+            self.show_error(e)
+            return
+
+        if not rows:
+            QMessageBox.warning(self, "Печать", "В накладной нет товарных позиций.")
+            return
+
+        print_invoice(self, self.section, document, rows)
