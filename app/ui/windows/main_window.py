@@ -80,3 +80,53 @@ class MainWindow(QMainWindow):
         else:
             self.ui.workspace.setEnabled(False)
             self.ui.title.setText("Нет доступных разделов")
+
+    def setup_navigation(self) -> None:
+        file_menu = self.ui.menubar.addMenu("Файл")
+        file_menu.addAction("Обновить", self.refresh)
+        file_menu.addAction("Выход", self.close)
+
+        for group, sections in GROUPS.items():
+            menu = self.ui.menubar.addMenu(group)
+            heading = None
+
+            for section in sections:
+                if section not in self.service.sections:
+                    continue
+
+                if heading is None:
+                    heading = QListWidgetItem(group.upper())
+                    heading.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                    heading.setSizeHint(QSize(0, 39))
+                    font = heading.font()
+                    font.setBold(True)
+                    font.setPixelSize(17)
+                    heading.setFont(font)
+                    self.ui.navigation.addItem(heading)
+
+                item = QListWidgetItem("   " + TITLES[section])
+                item.setToolTip(TITLES[section])
+                item.setData(Qt.ItemDataRole.UserRole, section)
+                item.setSizeHint(QSize(0, 36))
+                self.ui.navigation.addItem(item)
+                self.items[section] = item
+
+                action = menu.addAction(TITLES[section])
+                action.setData(section)
+
+            menu.setEnabled(heading is not None)
+            menu.triggered.connect(self.select_section)
+
+        help_menu = self.ui.menubar.addMenu("Справка")
+        help_menu.addAction("О программе", self.show_info)
+
+    def select_section(self, action) -> None:
+        self.ui.navigation.setCurrentItem(self.items[action.data()])
+
+    def show_info(self) -> None:
+        QMessageBox.information(self, "О программе", "StockFlow\nИнформационная система учета товаров в оптовой торговле.")
+
+    def update_status(self) -> None:
+        name = self.user.full_name
+        role = self.user.role_name
+        self.ui.statusbar.showMessage(f"Пользователь: {name} ({role})   |   Сервер БД: PostgreSQL, {self.connection_status}")
