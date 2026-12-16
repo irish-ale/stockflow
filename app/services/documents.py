@@ -174,3 +174,33 @@ class Documents(Operations):
                 (document_id, warehouse_id, product_id, quantity, reserved_change, unit_cost, reversed_id)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                 (key, warehouse, product, -row["quantity"], -row["reserved_change"], row["unit_cost"], row["id"]))
+
+    def adjust(self, cur, doc, rows):
+        warehouse = doc["source_warehouse_id"]
+        for kind in ("surplus", "write_off"):
+            changes = []
+            for row in rows:
+                diff = row["actual_quantity"] - row["quantity"]
+                if (kind == "surplus" and diff > 0) or (kind == "write_off" and diff < 0):
+                    change = row.copy()
+                    change["quantity"] = abs(diff)
+                    change["actual_quantity"] = None
+                    changes.append(change)
+
+            if not changes:
+                continue
+            number = f"ИНВ-{datetime.now():%y%m%d%H%M%S%f}"
+            data = {"type": kind, "number": number, "author_id": self.user.id, "related_document_id": doc["id"],
+                    "reason": "По результатам инвентаризации " + doc["number"]}
+            if kind == "surplus":
+                data["destination_warehouse_id"] = warehouse
+            else:
+                data["source_warehouse_id"] = warehouse
+
+            key = self.save(cur, data)
+            self.add_items(cur, key, changes)
+            self.log(cur, "Создание", key, number)
+            for row in changes:
+                amount = row["quantity"] if kind == "surplus" else -row["quantity"]
+                self.move(cur, key, warehouse, row["product_id"], amount, 0, row["price"])
+            self.finish(cur, key, number, self.user.id)
