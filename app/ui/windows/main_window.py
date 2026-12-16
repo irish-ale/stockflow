@@ -235,3 +235,42 @@ class MainWindow(QMainWindow):
                 self.ui.filters.setDirection(self.ui.filters.Direction.LeftToRight)
 
             QTimer.singleShot(0, self.set_columns)
+
+    def fill_filter(self, combo, rows: list, label: str) -> None:
+        selected = combo.currentData()
+        combo.blockSignals(True)
+        combo.clear()
+
+        if label != "Склад":
+            combo.addItem(f"{label}: Все", None)
+        elif rows and self.section in REPORTS:
+            combo.addItem("Все склады", None)
+        elif not rows:
+            combo.addItem("Нет складов", None)
+
+        for row_id, name in rows:
+            combo.addItem(f"{label}: {name}", row_id)
+
+        index = combo.findData(selected)
+        if index >= 0:
+            combo.setCurrentIndex(index)
+
+        combo.setToolTip(combo.currentText())
+
+        combo.blockSignals(False)
+
+    def refresh(self) -> None:
+        if not self.section:
+            return
+
+        if self.section == "stock" or self.section in REPORTS:
+            try:
+                warehouses, categories = self.service.get_filters(self.section)
+            except (psycopg.Error, PermissionError) as e:
+                self.show_error(e)
+                return
+
+            self.fill_filter(self.ui.warehouse, warehouses, "Склад")
+            self.fill_filter(self.ui.category, categories, "Категория")
+
+        self.load_rows()
