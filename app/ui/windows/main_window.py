@@ -274,3 +274,39 @@ class MainWindow(QMainWindow):
             self.fill_filter(self.ui.category, categories, "Категория")
 
         self.load_rows()
+
+    def load_rows(self) -> None:
+        first = self.ui.start_date.date()
+        last = self.ui.end_date.date()
+        start = date(first.year(), first.month(), first.day())
+        end = date(last.year(), last.month(), last.day())
+        warehouse_id = self.ui.warehouse.currentData()
+
+        try:
+            self.rows = self.service.get_rows(self.section, warehouse_id, start, end)
+        except (psycopg.Error, PermissionError, ValueError) as e:
+            self.show_error(e)
+            return
+
+        if self.section in DOCUMENTS:
+            statuses = sorted({row[5] for row in self.rows})
+            options = []
+            for status in statuses:
+                options.append((status, status))
+            self.fill_filter(self.ui.category, options, "Статус")
+
+        if self.section in ("users", "products"):
+            label = "Роль" if self.section == "users" else "Категория"
+            values = set()
+            for row in self.rows:
+                values.add(row[2])
+
+            options = []
+            for value in sorted(values):
+                options.append((value, value))
+
+            self.fill_filter(self.ui.category, options, label)
+
+        self.connection_status = "подключено"
+        self.update_status()
+        self.filter_rows()
