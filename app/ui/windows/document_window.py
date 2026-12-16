@@ -259,3 +259,62 @@ class DocumentWindow(QDialog):
             self.replace_rows(rows)
         except (ValueError, PermissionError, psycopg.Error) as e:
             show_error(self, e)
+
+    def cell(self, row, column):
+        item = self.table.item(row, column)
+        if item is None:
+            raise ValueError("Строка заполнена не полностью.")
+        return item
+
+    def number(self, i, column, places):
+        text = self.cell(i, column).text().replace(" ", "").replace(",", ".")
+        try:
+            value = Decimal(text)
+            if value.is_finite() and 0 <= value < 10 ** (14 - places) and value == round(value, places):
+                return value
+        except InvalidOperation:
+            pass
+        title = self.headers[column]
+        raise ValueError(f"Строка {i + 1}. Проверьте число в столбце «{title}».")
+
+    def calculate(self):
+        rows = []
+        total = Decimal("0.00")
+        tax = Decimal("0.00")
+        self.table.blockSignals(True)
+        try:
+            for i in range(self.table.rowCount()):
+                product = self.cell(i, 0).data(Qt.ItemDataRole.UserRole)
+                quantity = self.number(i, 2, 3)
+                row = {"product_id": product, "quantity": quantity}
+                if self.inventory:
+                    self.cell(i, 4).setText("")
+                    actual = self.number(i, 3, 3)
+                    row["actual_quantity"] = actual
+                    row["price"] = Decimal(self.cell(i, 5).text().replace(" ", "").replace(",", "."))
+                    row["vat_rate"] = self.products[product]["vat_rate"]
+                    self.cell(i, 4).setText(format_value(actual - quantity))
+                else:
+                    self.cell(i, 5).setText("")
+                    price = self.number(i, 3, 2)
+                    rate = self.number(i, 4, 2)
+                    if rate > 100:
+                        raise ValueError(f"Строка {i + 1}. НДС не может превышать 100%.")
+                    row["price"] = price
+                    row["vat_rate"] = rate
+                    amount = (quantity * price).quantize(Decimal("0.01"), ROUND_HALF_UP)
+                    total += amount
+                    tax += (amount * rate / (100 + rate)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+                    self.cell(i, 5).setText(format_value(amount))
+                rows.append(row)
+        except ValueError as e:
+            self.ui.summary.setText(str(e))
+            return None
+        finally:
+            self.table.blockSignals(False)
+
+        summary = f"Позиций: {len(rows)}"
+        if not self.inventory:
+            summary += f"    Всего: {format_value(total)} руб.    В том числе НДС: {format_value(tax)} руб."
+        self.ui.summary.setText(summary)
+        return rows
