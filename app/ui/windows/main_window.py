@@ -398,3 +398,49 @@ class MainWindow(QMainWindow):
         self.ui.summary.setText(message)
         self.update_status()
         QMessageBox.warning(self, "Ошибка", message)
+
+    def report_details(self) -> str:
+        details = self.ui.warehouse.currentText() + "    " + self.ui.category.currentText()
+        start = self.ui.start_date.text()
+        end = self.ui.end_date.text()
+
+        if self.section == "balance":
+            details += f"    На дату: {end}"
+        elif self.section in ("turnover", "sales"):
+            details += f"    Период: {start} – {end}"
+
+        search = self.ui.search.text().strip()
+        if search:
+            details += f"    Поиск: {search}"
+
+        return details
+
+    def export_pdf(self) -> None:
+        if self.section not in REPORTS or not self.model.rows:
+            return
+
+        title = TITLES[self.section]
+        path, _ = QFileDialog.getSaveFileName(self, "Сохранить отчёт", title + ".pdf", "Документ PDF (*.pdf)")
+        if not path:
+            return
+
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+
+        try:
+            self.service.check_session(self.section)
+        except (psycopg.Error, PermissionError) as e:
+            self.show_error(e)
+            return
+
+        rows = []
+        for row in self.model.rows:
+            values = []
+            for value in row:
+                values.append(format_value(value))
+            rows.append(values)
+
+        try:
+            save_report(path, title, self.report_details(), self.model.headers, rows, self.ui.summary.text())
+        except OSError:
+            QMessageBox.warning(self, "Ошибка записи", "Закройте PDF, если он открыт, и проверьте права на запись.")
