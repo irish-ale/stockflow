@@ -57,3 +57,15 @@ class MainRepository:
                 GROUP BY p.id, u.short_name ORDER BY p.article""", (start, start, start, warehouse_id, end))
 
             return cursor.fetchall()
+
+    def get_balance(self, warehouse_id: int | None, end: date) -> list:
+        with self.conn.cursor() as cursor:
+            cursor.execute("""SELECT p.article, p.name, u.short_name, SUM(m.quantity),
+                SUM(m.reserved_change), SUM(m.quantity - m.reserved_change), p.category_id
+                FROM public.stock_movements m
+                JOIN public.products p ON p.id = m.product_id
+                JOIN public.units u ON u.id = p.unit_id
+                WHERE m.warehouse_id = COALESCE(%s, m.warehouse_id) AND m.movement_date < %s::date + 1
+                GROUP BY p.id, u.short_name ORDER BY p.article""", (warehouse_id, end))
+
+            return cursor.fetchall()
