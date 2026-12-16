@@ -381,3 +381,20 @@ class MainWindow(QMainWindow):
                 summary = "Нет записей."
 
         self.ui.summary.setText(summary)
+
+    def show_error(self, error: Exception) -> None:
+        self.rows = []
+        self.filter_rows()
+        if isinstance(error, psycopg.OperationalError):
+            self.connection_status = "нет соединения"
+            message = "Нет соединения с сервером. Проверьте сеть и нажмите «Обновить»."
+        elif isinstance(error, psycopg.errors.InsufficientPrivilege):
+            message = "Недостаточно прав PostgreSQL. Попросите администратора проверить права роли приложения."
+        elif isinstance(error, psycopg.Error):
+            message = "Не удалось прочитать данные. Проверьте структуру базы данных."
+        else:
+            message = str(error)
+
+        self.ui.summary.setText(message)
+        self.update_status()
+        QMessageBox.warning(self, "Ошибка", message)
