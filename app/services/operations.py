@@ -64,3 +64,21 @@ class Operations:
         if self.section == "purchase_order":
             return self.user.role_code == "purchase_manager"
         return self.user.role_code == "warehouse_keeper" and self.section in ("receipt", "shipment", "transfer")
+
+    @contextmanager
+    def session(self, write=False):
+        self.service.check_access(self.section)
+        with get_connection(self.service.db_config) as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SET LOCAL search_path TO public")
+                if write:
+                    cur.execute("SELECT pg_advisory_xact_lock(778)")
+                cur.execute("""SELECT u.id FROM users u JOIN roles r ON u.role_id=r.id
+                    WHERE u.id=%s AND u.is_active AND r.code=%s""", (self.user.id, self.user.role_code))
+                if not cur.fetchone():
+                    raise PermissionError("Учетная запись или права изменились. Войдите заново.")
+                yield cur
+
+    def log(self, cur, action, key, description):
+        cur.execute("""INSERT INTO audit_log(user_id, action, entity_type, entity_id, description)
+            VALUES (%s,%s,%s,%s,%s)""", (self.user.id, action, self.table, key, description))
