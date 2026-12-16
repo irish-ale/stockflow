@@ -136,3 +136,31 @@ class DocumentWindow(QDialog):
         widget.setDisplayFormat("dd.MM.yyyy")
         widget.setCalendarPopup(True)
         return widget
+
+    def replace_rows(self, rows):
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        for row in rows:
+            self.add_row(row)
+        self.table.blockSignals(False)
+        self.calculate()
+
+    def add_row(self, row):
+        product = self.products[row["product_id"]]
+        values = [product["article"], product["name"], row["quantity"]]
+        if self.inventory:
+            values.extend([row.get("actual_quantity"), "", row["price"]])
+            editable = (3,)
+        else:
+            values.extend([row["price"], row["vat_rate"], ""])
+            editable = (2, 3, 4)
+
+        index = self.table.rowCount()
+        self.table.insertRow(index)
+        for column, value in enumerate(values):
+            item = QTableWidgetItem(format_value(value))
+            if column == 0:
+                item.setData(Qt.ItemDataRole.UserRole, product["id"])
+            if not self.editable or column not in editable:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self.table.setItem(index, column, item)
